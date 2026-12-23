@@ -1,0 +1,11 @@
+/target/
+*.i64
+*.idb
+*.id[0-2]
+*.nam
+*.til
+*.fastload/
+__pycache__/
+proccache.lst
+*.exe
+*.dll
