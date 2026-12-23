@@ -33,6 +33,7 @@ EXE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 MAX_CALLERS = 2000  # created at once; the rest of a very popular address follows in the background
 SLICE = 4096  # bytes given to IDA's analysis at a time
 READY = ord('R')  # netnode tag: functions that are complete, by address
+NAMED = 1  # netnode index: names were given. Index 0 is how far analyse_all() is.
 SIGNATURES = ('vc64_14', 'vc64ucrt', 'vc64seh')
 
 
@@ -69,7 +70,7 @@ class Results:
         self.heads = col('heads.bin')  # one bit per address: an instruction starts here
         self.strs = col('strings.bin')
 
-        # Kept in the database: how far analyse_all() is, and which functions are complete.
+        # Kept in the database: how far work() is, and which functions are complete.
         self.node = ida_netnode.netnode('$ fastload progress', 0, True)
         self.here = None  # address just moved to, not visited yet
         self.done = set()  # visited functions and addresses
@@ -181,12 +182,15 @@ class Results:
 
     def work(self):
         """Everything to create in the background, most useful first."""
-        for name in ('imports.tsv', 'exports.tsv', 'rtti.tsv'):
-            with open(os.path.join(self.dir, name), encoding='utf-8') as f:
-                for line in f:
-                    rva, *_, n = line.rstrip('\n').split('\t')
-                    flags = ida_name.SN_NOWARN | ida_name.SN_NOCHECK | ida_name.SN_FORCE
-                    yield ida_name.set_name(self.base + int(rva, 16), n, flags)
+        if not self.node.altval(0):  # otherwise it was all created before the database was saved
+            yield from self.create()
+        yield from self.analyse_all()
+
+    def create(self):
+        """Names, functions, strings and library functions."""
+        if not self.node.altval(NAMED):  # only once: the user may have renamed some since
+            yield from self.names()
+            self.node.altset(NAMED, 1)
         for i, (s, r) in enumerate(zip(self.start, self.root)):
             if s == r:
                 yield self.stub(i)
@@ -201,7 +205,14 @@ class Results:
                     if u == want:
                         yield ida_funcs.apply_idasgn_to(sig, self.base + s, False)
         yield from self.exception_table()
-        yield from self.analyse_all()
+
+    def names(self):
+        for name in ('imports.tsv', 'exports.tsv', 'rtti.tsv'):
+            with open(os.path.join(self.dir, name), encoding='utf-8') as f:
+                for line in f:
+                    rva, *_, n = line.rstrip('\n').split('\t')
+                    flags = ida_name.SN_NOWARN | ida_name.SN_NOCHECK | ida_name.SN_FORCE
+                    yield ida_name.set_name(self.base + int(rva, 16), n, flags)
 
     def analyse(self, start, end):
         was = ida_auto.enable_auto(True)
