@@ -32,14 +32,14 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      ZIP: fastload-${{ github.ref_name }}-windows-x64.zip
+      ARCHIVE: fastload-${{ github.ref_name }}-windows-x64.zip
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: fastload
           path: fastload
-      - run: cd fastload && zip -r "../$ZIP" . && sha256sum fastload.exe "../$ZIP"
+      - run: cd fastload && zip -r "../$ARCHIVE" . && sha256sum fastload.exe "../$ARCHIVE"
       - run: >
-          gh release create "$GITHUB_REF_NAME" "$ZIP" --repo "$GITHUB_REPOSITORY" --verify-tag
+          gh release create "$GITHUB_REF_NAME" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --verify-tag
           --title "fastload $GITHUB_REF_NAME" --notes "For x64 Windows files in IDA 7.5 or newer, tested with 9.3 only.
           To install, unzip and follow the Install section of README.md."
