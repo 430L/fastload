@@ -159,6 +159,43 @@ fn data_between_code_sections_is_not_code() {
     assert_eq!(analyze(&img).funcs.iter().map(|f| f.start).collect::<Vec<_>>(), vec![0, 0x200]);
 }
 
+#[test]
+fn reads_imports_by_name_and_by_number() {
+    let mut d = vec![0u8; 0x200];
+    let mut put = |at: usize, v: &[u32]| {
+        for (i, v) in v.iter().enumerate() {
+            d[at + 4 * i..][..4].copy_from_slice(&v.to_le_bytes());
+        }
+    };
+    put(0x20, &[0x100, 0, 0, 0xc0, 0x180]); // names, -, -, module, addresses; then an empty entry
+    put(0x80, &[1, 0xd0, 0, 0x1a0, 0x120]); // delayed: attributes, module, -, addresses, names
+    put(0x100, &[0xe0, 0, 3, 1 << 31, 99, 1 << 31]);
+    put(0x120, &[9, 1 << 31]);
+    for (at, text) in [(0xc0, "WS2_32.dll"), (0xd0, "late.dll"), (0xe2, "alpha")] {
+        d[at..at + text.len()].copy_from_slice(text.as_bytes());
+    }
+    let mut dirs = vec![(0, 0); 16];
+    (dirs[1], dirs[13]) = ((0x20, 40), (0x80, 64));
+    let img = Image {
+        data: &d,
+        base: 0x1_4000_0000,
+        size: 0x200,
+        entry: 0,
+        dirs,
+        secs: vec![Section { va: 0, vsize: 0x200, raw: 0, rsize: 0x200, exec: false }],
+    };
+    let row = |at, module: &str, ordinal, name: &str| (at, module.to_string(), ordinal, name.to_string());
+    assert_eq!(
+        imports(&img),
+        vec![
+            row(0x180, "WS2_32.dll", None, "alpha"),
+            row(0x188, "WS2_32.dll", Some(3), "closesocket"),
+            row(0x190, "WS2_32.dll", Some(99), "WS2_32_99"),
+            row(0x1a0, "late.dll", Some(9), "late_9"),
+        ]
+    );
+}
+
 /// Everything the program does with an untrusted file, except writing the results.
 fn run_all(data: &[u8]) -> bool {
     let Ok(img) = crate::image(data) else { return false };

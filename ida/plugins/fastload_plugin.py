@@ -2,6 +2,8 @@
 
 Also adds whole-program search and carrying names over from another build (menu Search).
 """
+import ctypes
+import itertools
 import mmap
 import os
 import struct
@@ -11,6 +13,7 @@ from bisect import bisect_left, bisect_right
 
 import ida_auto
 import ida_bytes
+import ida_diskio
 import ida_frame
 import ida_funcs
 import ida_hexrays
@@ -34,6 +37,7 @@ MAX_CALLERS = 2000  # created at once; the rest of a very popular address follow
 SLICE = 4096  # bytes given to IDA's analysis at a time
 READY = ord('R')  # netnode tag: functions that are complete, by address
 NAMED = 1  # netnode index: names were given. Index 0 is how far analyse_all() is.
+NAME_FLAGS = ida_name.SN_NOWARN | ida_name.SN_NOCHECK | ida_name.SN_FORCE
 SIGNATURES = ('vc64_14', 'vc64ucrt', 'vc64seh')
 
 
@@ -43,6 +47,20 @@ def read_column(path):
         return memoryview(b'').cast('I')
     with open(path, 'rb') as f:
         return memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)).cast('I')
+
+
+def find_import_module():
+    """import_module() of IDA's own library, see loader.hpp in the IDA SDK. IDAPython can only read the list."""
+    # Before IDA 9.0, the library with 64-bit addresses is ida64.dll. Later versions only have ida.dll.
+    libraries = [os.path.join(ida_diskio.idadir(''), name) for name in ('ida64.dll', 'ida.dll')]
+    try:
+        f = ctypes.PyDLL(next(filter(os.path.exists, libraries))).import_module
+    except (StopIteration, OSError, AttributeError) as e:
+        print(f'[fastload] the Imports window stays empty: {e!r}')
+        return lambda *args: None
+    f.argtypes = ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_char_p
+    f.restype = None
+    return f
 
 
 class Results:
@@ -206,13 +224,36 @@ class Results:
                         yield ida_funcs.apply_idasgn_to(sig, self.base + s, False)
         yield from self.exception_table()
 
+    def add_imports(self):
+        """Name the imports and fill IDA's Imports window. Names the user gave are kept."""
+        import_module = find_import_module()
+        with open(os.path.join(self.dir, 'imports.tsv'), encoding='utf-8') as f:
+            rows = [line.rstrip('\n').split('\t') for line in f]
+        for module, slots in itertools.groupby(rows, lambda row: row[1]):
+            node = ida_netnode.netnode()
+            node.create()
+            names = []
+            for rva, _, *ordinal, name in slots:  # results of fastload 0.1.1 and older have no ordinal column
+                ea = self.base + int(rva, 16)
+                names.append((ea, name, ida_name.get_name(ea)))
+                if any(ordinal):
+                    node.altset(int(ordinal[0]), ea)
+                else:
+                    node.supset_ea(ea, name)
+            # "win/64" is where IDA keeps the names of functions that are imported by number, such as those of MFC.
+            import_module(os.path.splitext(module)[0].encode(), None, node.index(), None, b'win/64')
+            for ea, name, before in names:
+                if before not in ('', name):
+                    ida_name.set_name(ea, before, NAME_FLAGS)
+                elif not ida_name.get_name(ea):
+                    ida_name.set_name(ea, name, NAME_FLAGS)
+
     def names(self):
-        for name in ('imports.tsv', 'exports.tsv', 'rtti.tsv'):
+        for name in ('exports.tsv', 'rtti.tsv'):
             with open(os.path.join(self.dir, name), encoding='utf-8') as f:
                 for line in f:
-                    rva, *_, n = line.rstrip('\n').split('\t')
-                    flags = ida_name.SN_NOWARN | ida_name.SN_NOCHECK | ida_name.SN_FORCE
-                    yield ida_name.set_name(self.base + int(rva, 16), n, flags)
+                    rva, n = line.rstrip('\n').split('\t')
+                    yield ida_name.set_name(self.base + int(rva, 16), n, NAME_FLAGS)
 
     def analyse(self, start, end):
         was = ida_auto.enable_auto(True)
@@ -456,6 +497,8 @@ class fastload_plugmod_t(ida_idaapi.plugmod_t):
         self.results = open_results()
         if not self.results:
             return
+        if not ida_nalt.get_import_module_qty():
+            self.results.add_imports()
         self.hooks = visit_hooks_t(self.results)
         self.hooks.hook()
         if ida_hexrays.init_hexrays_plugin():

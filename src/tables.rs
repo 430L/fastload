@@ -384,8 +384,8 @@ fn ordinal_name(module: &str, ord: u64) -> Option<&'static str> {
     })
 }
 
-/// (address, module, name) of every import slot, normal and delay-loaded.
-pub fn imports(img: &Image) -> Vec<(u32, String, String)> {
+/// (address, module, ordinal if imported by number, name) of every import slot, normal and delay-loaded.
+pub fn imports(img: &Image) -> Vec<(u32, String, Option<u64>, String)> {
     let mut v = vec![];
     // (directory, descriptor size, offsets of: module name, name table, address table)
     for (dir, size, name, int, iat) in [(1, 20, 12, 0, 16), (13, 32, 4, 16, 12)] {
@@ -402,18 +402,17 @@ pub fn imports(img: &Image) -> Vec<(u32, String, String)> {
                 let Some(t) = rd::<8>(names, 8 * i).map(u64::from_le_bytes).filter(|&t| t != 0) else {
                     break;
                 };
-                let known = (t >> 63 != 0).then(|| ordinal_name(&module, t & 0xffff)).flatten();
-                let n = if let Some(k) = known {
-                    k.into()
-                } else if t >> 63 != 0 {
-                    format!("{}_{}", module.trim_end_matches(".dll"), t & 0xffff)
+                let ordinal = (t >> 63 != 0).then_some(t & 0xffff);
+                let n = if let Some(o) = ordinal {
+                    let numbered = || format!("{}_{o}", module.trim_end_matches(".dll"));
+                    ordinal_name(&module, o).map_or_else(numbered, String::from)
                 } else {
                     match cstr(img, (t as u32).wrapping_add(2)) {
                         Some(n) => n,
                         None => break,
                     }
                 };
-                v.push((f(iat).wrapping_add(8 * i as u32), module.clone(), n));
+                v.push((f(iat).wrapping_add(8 * i as u32), module.clone(), ordinal, n));
             }
         }
     }

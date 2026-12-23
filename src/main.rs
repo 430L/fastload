@@ -74,7 +74,12 @@ fn analyze(input: &str, out: &str) -> Res<()> {
     })?;
     write(dir, "unresolved.bin", |w| write_u32s(w, &a.unresolved))?;
     write(dir, "strings.bin", |w| strings.iter().try_for_each(|s| write_u32s(w, &[s.0, s.1, s.2 as u32])))?;
-    write(dir, "imports.tsv", |w| imports.iter().try_for_each(|(a, m, n)| writeln!(w, "{a:x}\t{m}\t{n}")))?;
+    write(dir, "imports.tsv", |w| {
+        imports.iter().try_for_each(|(a, module, ordinal, name)| {
+            let ordinal = ordinal.map_or(String::new(), |o| o.to_string());
+            writeln!(w, "{a:x}\t{module}\t{ordinal}\t{name}")
+        })
+    })?;
     write(dir, "exports.tsv", |w| exports.iter().try_for_each(|(a, n)| writeln!(w, "{a:x}\t{n}")))?;
     write(dir, "rtti.tsv", |w| rtti.iter().try_for_each(|(a, n)| writeln!(w, "{a:x}\t{n}")))?;
 

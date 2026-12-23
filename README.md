@@ -94,7 +94,8 @@ The `.bin` files are little-endian 32-bit numbers. All addresses are relative to
 | `tables.bin` | jump tables: jump, table, count, then the targets |
 | `unresolved.bin` | indirect jumps that were not understood |
 | `strings.bin` | address, length in bytes with terminator, 1 if UTF-16 |
-| `imports.tsv`, `exports.tsv`, `rtti.tsv` | address in hex, then the names |
+| `imports.tsv` | address in hex, module, ordinal if imported by number, name |
+| `exports.tsv`, `rtti.tsv` | address in hex, name |
 
 ## Build
 
@@ -107,6 +108,7 @@ copy target\release\fastload.exe ida
 ```
 
 The `ida` folder then has everything the install step needs. The tests use DLLs from your own Windows folder.
+The IDA part has a test of its own, which needs IDA 9 or newer with a license: `python tests/ida_imports.py <IDA folder>`.
 
 ## Limits
 
