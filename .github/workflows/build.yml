@@ -23,3 +23,23 @@ jobs:
         with:
           name: fastload
           path: ida
+  # Pushing a tag such as v0.1.0 publishes the folder built above as a release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ZIP: fastload-${{ github.ref_name }}-windows-x64.zip
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fastload
+          path: fastload
+      - run: cd fastload && zip -r "../$ZIP" . && sha256sum fastload.exe "../$ZIP"
+      - run: >
+          gh release create "$GITHUB_REF_NAME" "$ZIP" --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "fastload $GITHUB_REF_NAME" --notes "For x64 Windows files in IDA 7.5 or newer, tested with 9.3 only.
+          To install, unzip and follow the Install section of README.md."
