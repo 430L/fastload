@@ -1,0 +1,25 @@
+name: build
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      # The same folder layout as a release: ready to copy into the IDA user directory.
+      - run: |
+          python -m compileall -q ida
+          Remove-Item -Recurse ida/*/__pycache__
+          Copy-Item target/release/fastload.exe, README.md, LICENSE ida
+      - uses: actions/upload-artifact@v6
+        with:
+          name: fastload
+          path: ida
