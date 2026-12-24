@@ -91,6 +91,7 @@ fn reads_raw_memory_dumps() {
     for s in (0..u32_at(pe + 4) >> 16).map(|i| sections + 40 * i) {
         let (va, len, raw) = (u32_at(s + 12), u32_at(s + 16), u32_at(s + 20));
         dump[va..va + len].copy_from_slice(&file[raw..raw + len]);
+        dump[s + 20..s + 24].fill(0); // in some DLLs the file offsets are the addresses: make sure they differ
     }
     let [path, a, b] = ["dump.bin", "a", "b"].map(|n| dir.join(n).to_str().unwrap().to_string());
     std::fs::write(&path, dump).unwrap();
