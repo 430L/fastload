@@ -76,3 +76,30 @@ fn bad_input_is_an_error_not_a_crash() {
     }
     lines(&fastload(&["match", &dll, &junk, &dll, &junk]));
 }
+
+/// A raw memory dump has every section at its address. It gives the same results as the file it was loaded from.
+#[test]
+fn reads_raw_memory_dumps() {
+    let (dir, dll) = (folder("dump"), system_file("version.dll"));
+    let file = std::fs::read(&dll).unwrap();
+    let u32_at = |o: usize| u32::from_le_bytes(file[o..o + 4].try_into().unwrap()) as usize;
+    let pe = u32_at(60);
+    let sections = pe + 24 + (u32_at(pe + 20) & 0xffff);
+    let mut dump = vec![0; u32_at(pe + 80)];
+    let headers = u32_at(pe + 84);
+    dump[..headers].copy_from_slice(&file[..headers]);
+    for s in (0..u32_at(pe + 4) >> 16).map(|i| sections + 40 * i) {
+        let (va, len, raw) = (u32_at(s + 12), u32_at(s + 16), u32_at(s + 20));
+        dump[va..va + len].copy_from_slice(&file[raw..raw + len]);
+    }
+    let [path, a, b] = ["dump.bin", "a", "b"].map(|n| dir.join(n).to_str().unwrap().to_string());
+    std::fs::write(&path, dump).unwrap();
+    lines(&fastload(&[&dll, &a]));
+    assert!(lines(&fastload(&[&path, &b]))[0].starts_with("raw memory dump"));
+    for f in std::fs::read_dir(&a).unwrap().map(|f| f.unwrap().file_name()).filter(|f| f != "layout.txt") {
+        assert!(
+            std::fs::read(dir.join("a").join(&f)).unwrap() == std::fs::read(dir.join("b").join(&f)).unwrap(),
+            "{f:?}"
+        );
+    }
+}

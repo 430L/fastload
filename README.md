@@ -1,6 +1,7 @@
 # fastload
 
-Opens large x64 Windows programs in IDA without waiting for the initial analysis.
+Opens large x64 Windows programs in IDA much faster: you can start working right away instead of waiting for the
+initial analysis to finish.
 
 A small Rust program finds the functions, instructions, references, strings, jump tables and C++ class names of an
 exe or dll, using all CPU cores. An IDA loader and plugin put the results into the database. The function you look at
@@ -19,13 +20,15 @@ Measured on a Ryzen 7 4800H with IDA 9.3, on two DLLs that come with Windows 10.
 | IDA with fastload: background work finished | 16 s | 50 s |
 | IDA alone: analysis finished | 18 s | 51 s |
 
+So these files are ready to work with about 30 and 60 times sooner.
+
 Compared with IDA's finished analysis, fastload found 2819 of 2820 functions in the first file and 7146 of 7357 in the
 second. Nearly all of the missing ones are stubs of 14 to 17 bytes that are only reached by a jump. It also lists 212
 and 56 functions that IDA does not; these were not checked one by one.
 
-IDA's own complete analysis still has to run over every function, and fastload does not make that part faster. It only
-moves it to the background, where it can take many hours for a very large program. Until it gets there, functions you have
-not visited yet have their address, size and name, but no finished stack frame.
+The one part that does not get faster is IDA's own complete analysis of every function. It runs in the background while
+you work, and can take many hours for a very large program. Until it gets there, functions you have not visited yet have
+their address, size and name, but no finished stack frame.
 
 ## Which IDA versions
 
@@ -88,6 +91,7 @@ The `.bin` files are little-endian 32-bit numbers. All addresses are relative to
 
 | File | Content |
 | --- | --- |
+| `layout.txt` | `file`, or `memory` for a raw memory dump |
 | `funcs.bin` | start, end, root. A range with a different root is a separate part of the function at that root. |
 | `heads.bin` | one bit per address, set where an instruction starts |
 | `xref_to.bin`, `xref_from.bin` | references, sorted by target |
@@ -112,7 +116,10 @@ The IDA part has a test of its own, which needs IDA 9 or newer with a license: `
 
 ## Limits
 
-- Packed or encrypted programs have to be unpacked first. Memory dumps work if they are valid PE files.
+- Packed or encrypted code cannot be read from the file, because it is only unpacked when the program runs. For UPX, run
+  `upx -d` on the file first. For other packers, open a memory dump of the running program.
+- Memory dumps can be raw copies of the loaded program or rebuilt PE files. They need intact PE headers, and raw copies
+  also need their exception table.
 - Damaged files give an error or partial results. A file built on purpose to waste time or memory still can.
 
 ## License

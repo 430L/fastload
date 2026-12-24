@@ -129,6 +129,10 @@ def load_file(li, neflags, fmt):
     ida_nalt.set_imagebase(base)
     ida_auto.enable_auto(False)
     add_types(results)
+    with open(os.path.join(results, 'layout.txt')) as f:
+        if f.read() == 'memory':  # a raw memory dump: every section is at its address, not at its file offset
+            sections = [(name, va, vsize, max(0, min(max(vsize, raw_size), li.size() - va)), va, flags)
+                        for name, va, vsize, raw_size, _, flags in sections]
     add_segments(li, base, sections, dirs)
     if dirs[LOAD_CONFIG][0]:
         name_security_variables(base + dirs[LOAD_CONFIG][0])

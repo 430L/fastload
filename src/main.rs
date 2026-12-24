@@ -58,6 +58,7 @@ fn analyze(input: &str, out: &str) -> Res<()> {
 
     let dir = Path::new(out);
     std::fs::create_dir_all(dir)?;
+    write(dir, "layout.txt", |w| w.write_all(if img.memory { b"memory" } else { b"file" }))?;
     write(dir, "funcs.bin", |w| a.funcs.iter().try_for_each(|r| write_u32s(w, &[r.start, r.end, r.root])))?;
     // Sorted by target, as two columns, so the plugin can binary-search "who refers to this" without loading it.
     a.xrefs.par_sort_unstable_by_key(|x| (x.1, x.0));
@@ -83,6 +84,9 @@ fn analyze(input: &str, out: &str) -> Res<()> {
     write(dir, "exports.tsv", |w| exports.iter().try_for_each(|(a, n)| writeln!(w, "{a:x}\t{n}")))?;
     write(dir, "rtti.tsv", |w| rtti.iter().try_for_each(|(a, n)| writeln!(w, "{a:x}\t{n}")))?;
 
+    if img.memory {
+        println!("raw memory dump: sections are read at their addresses");
+    }
     println!(
         "strings {}, imports {}, exports {}, rtti names {}",
         strings.len(),

@@ -19,6 +19,7 @@ fn switch_cases_belong_to_a_function_without_exception_entry() {
         entry: 0,
         dirs: vec![],
         secs: vec![Section { va: 0, vsize: 0x100, raw: 0, rsize: 0x100, exec: true }],
+        memory: false,
     };
     assert_eq!(analyze(&img).funcs.iter().map(|f| (f.start, f.end)).collect::<Vec<_>>(), vec![(0, 0x31)]);
 }
@@ -41,6 +42,7 @@ fn finds_unreferenced_code_behind_padding() {
         entry: 0,
         dirs: vec![(0, 0), (0, 0), (0, 0), (0x100, 24)],
         secs: vec![sec(0, true), sec(0x100, false)],
+        memory: false,
     };
     assert_eq!(
         analyze(&img).funcs.iter().map(|f| (f.start, f.end)).collect::<Vec<_>>(),
@@ -81,6 +83,7 @@ fn bound_check_in_the_block_that_jumps_here() {
         entry: 0,
         dirs: vec![(0, 0), (0, 0), (0, 0), (0x100, 12)],
         secs: vec![sec(0, true), sec(0x100, false)],
+        memory: false,
     };
     assert_eq!(analyze(&img).tables, vec![(0x2e, 0x120, vec![0x40, 0x50])]);
 }
@@ -101,6 +104,7 @@ fn address_taken_and_tail_jump_start_functions() {
         entry: 0,
         dirs: vec![(0, 0), (0, 0), (0, 0), (0x100, 12)],
         secs: vec![sec(0, true), sec(0x100, false)],
+        memory: false,
     };
     assert_eq!(
         analyze(&img).funcs.iter().map(|f| (f.start, f.end)).collect::<Vec<_>>(),
@@ -127,6 +131,7 @@ fn follows_calls_and_jump_table() {
         entry: 0,
         dirs: vec![],
         secs: vec![Section { va: 0, vsize: 0x200, raw: 0, rsize: 0x200, exec: true }],
+        memory: false,
     };
     let a = analyze(&img);
     assert_eq!(a.tables, vec![(0x13, 0x100, vec![0x50, 0x60])]);
@@ -155,6 +160,7 @@ fn data_between_code_sections_is_not_code() {
         entry: 0,
         dirs: vec![(0, 0), (0, 0), (0, 0), (0x110, 24)],
         secs: vec![sec(0, true), sec(0x100, false), sec(0x200, true)],
+        memory: false,
     };
     assert_eq!(analyze(&img).funcs.iter().map(|f| f.start).collect::<Vec<_>>(), vec![0, 0x200]);
 }
@@ -183,6 +189,7 @@ fn reads_imports_by_name_and_by_number() {
         entry: 0,
         dirs,
         secs: vec![Section { va: 0, vsize: 0x200, raw: 0, rsize: 0x200, exec: false }],
+        memory: false,
     };
     let row = |at, module: &str, ordinal, name: &str| (at, module.to_string(), ordinal, name.to_string());
     assert_eq!(

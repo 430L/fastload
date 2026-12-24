@@ -16,6 +16,8 @@ pub struct Image<'a> {
     pub entry: u32,
     pub dirs: Vec<(u32, u32)>,
     pub secs: Vec<Section>,
+    /// The file is a copy of the loaded program from memory: every section is at its address, not at its file offset.
+    pub memory: bool,
 }
 
 pub fn rd<const N: usize>(d: &[u8], o: usize) -> Option<[u8; N]> {
@@ -62,7 +64,29 @@ impl<'a> Image<'a> {
                 })
             })
             .collect::<Option<_>>()?;
-        Some(Image { data, base, size, entry: rd32(data, opt + 16)?, dirs, secs })
+        let mut img = Image { data, base, size, entry: rd32(data, opt + 16)?, dirs, secs, memory: false };
+        let (table, len) = img.dir(3);
+        img.memory = !img.exception_table(img.at(table), len)
+            && img.exception_table(data.get(table as usize..).unwrap_or(&[]), len);
+        if img.memory {
+            for s in &mut img.secs {
+                (s.raw, s.rsize) = (s.va, s.vsize.max(s.rsize));
+            }
+        }
+        Some(img)
+    }
+    /// Whether `d` starts like the exception table, which is sorted by address. Nearly every x64 program has one.
+    fn exception_table(&self, d: &[u8], len: u32) -> bool {
+        let count = (len as usize / 12).min(16);
+        let mut last = 0;
+        count > 0
+            && d.len() >= 12 * count
+            && d.as_chunks::<12>().0.iter().take(count).all(|e| {
+                let (start, end) = (rd32(e, 0).unwrap_or(0), rd32(e, 4).unwrap_or(0));
+                let ok = last <= start && 0 < start && start < end && end <= self.size;
+                last = end;
+                ok
+            })
     }
     pub fn section(&self, rva: u32) -> Option<&Section> {
         self.secs.iter().find(|s| rva >= s.va && rva - s.va < s.vsize.max(s.rsize))
